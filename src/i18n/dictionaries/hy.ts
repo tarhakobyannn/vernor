@@ -522,6 +522,7 @@ export const hy: Dictionary = {
   "err.ALREADY_REVIEWED": "Դուք արդեն թողել եք կարծիք։",
   "err.CHAT_CLOSED": "Չատը փակ է։",
   "err.NOT_FOUND": "Չի գտնվել։",
+  "err.SMS_UNAVAILABLE": "SMS-ով մուտքը դեռ հասանելի չէ։ Խնդրում ենք փորձել ավելի ուշ։",
   "err.RATE_LIMITED": "Չափազանց շատ կոդեր։ Փորձեք 10 րոպե անց։",
   "err.LOGIN_REQUIRED": "Խնդրում ենք նախ մուտք գործել։",
   "err.UNKNOWN": "Ինչ-որ բան սխալ գնաց։ Խնդրում ենք փորձել կրկին։",

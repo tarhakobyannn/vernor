@@ -14,11 +14,13 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "test:db": "node scripts/test-db.mjs",
-    "db:reset": "prisma migrate reset --force"
+    "db:reset": "prisma migrate reset --force",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@neon/config": "^1.14.8",
     "@neon/env": "^2.1.11",
+    "@netlify/blobs": "^11.1.12",
     "@prisma/client": "^6.19.3",
     "next": "16.4.6",
     "react": "19.3.0",

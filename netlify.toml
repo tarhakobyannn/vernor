@@ -1,0 +1,9 @@
+# Netlify build for Vernor (Next.js 16 via Netlify's OpenNext adapter, added automatically).
+# Secrets (database URLs, ADMIN_PASSWORD, SESSION_SECRET) are set in the Netlify UI/API, never here.
+[build]
+  command = "npx prisma generate && npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"

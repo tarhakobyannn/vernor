@@ -20,6 +20,7 @@ export const ERROR_CODES = [
   "ALREADY_REVIEWED",
   "CHAT_CLOSED",
   "NOT_FOUND",
+  "SMS_UNAVAILABLE",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

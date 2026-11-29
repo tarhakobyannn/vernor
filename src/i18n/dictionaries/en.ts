@@ -523,6 +523,7 @@ export const en = {
   "err.ALREADY_REVIEWED": "You already left a review.",
   "err.CHAT_CLOSED": "The chat is closed.",
   "err.NOT_FOUND": "Not found.",
+  "err.SMS_UNAVAILABLE": "Login by SMS isn't available yet. Please try again later.",
   "err.RATE_LIMITED": "Too many codes. Try again in 10 minutes.",
   "err.LOGIN_REQUIRED": "Please log in first.",
   "err.UNKNOWN": "Something went wrong. Please try again.",

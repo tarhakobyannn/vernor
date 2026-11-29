@@ -522,6 +522,7 @@ export const ru: Dictionary = {
   "err.ALREADY_REVIEWED": "Вы уже оставили отзыв.",
   "err.CHAT_CLOSED": "Чат закрыт.",
   "err.NOT_FOUND": "Не найдено.",
+  "err.SMS_UNAVAILABLE": "Вход по SMS пока недоступен. Попробуйте позже.",
   "err.RATE_LIMITED": "Слишком много кодов. Попробуйте через 10 минут.",
   "err.LOGIN_REQUIRED": "Сначала войдите.",
   "err.UNKNOWN": "Что-то пошло не так. Попробуйте ещё раз.",
