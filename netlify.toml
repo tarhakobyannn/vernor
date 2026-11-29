@@ -7,3 +7,9 @@
 [build.environment]
   NODE_VERSION = "22"
   NEXT_TELEMETRY_DISABLED = "1"
+
+# Netlify's Next.js runtime (OpenNext adapter): turns SSR pages, route handlers, server actions and
+# the proxy into Netlify Functions / Edge Functions. Declared explicitly because API-created sites
+# don't always enable it automatically. Netlify installs the latest compatible version.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
