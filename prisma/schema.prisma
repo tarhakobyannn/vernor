@@ -1,0 +1,439 @@
+// Vernor — renovation marketplace for Armenia.
+// Money is whole AMD (Int). Immutability of signed data is enforced twice:
+//   1. in the service layer (src/domain + src/server/services), and
+//   2. in Postgres triggers (prisma/migrations/*_immutability), so even a bug or raw SQL can't change it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Neon pooled connection (app runtime)
+  directUrl = env("DATABASE_URL_UNPOOLED") // Neon direct connection (migrations); written by `neon deploy`
+}
+
+// ───────────── enums (mirror src/domain/types.ts) ─────────────
+
+enum Locale {
+  hy
+  ru
+  en
+}
+
+enum JobState {
+  OPEN
+  PENDING_AGREEMENT
+  LOCKED
+  AWAITING_CONFIRMATION
+  AWAITING_PAYMENT
+  COMPLETED
+  CANCELLED
+}
+
+enum Category {
+  TILING
+  PAINTING
+  PLUMBING
+  ELECTRICAL
+  DRYWALL
+  FLOORING
+  WINDOWS_DOORS
+  DEMOLITION
+  FULL_RENOVATION
+}
+
+enum AreaType {
+  BATHROOM
+  KITCHEN
+  LIVING_ROOM
+  BEDROOM
+  HALL
+  BALCONY
+  WHOLE_APARTMENT
+  HOUSE
+  OFFICE
+  OTHER
+}
+
+enum Timing {
+  ASAP
+  WITHIN_MONTH
+  FLEXIBLE
+  SPECIFIC_DATE
+}
+
+enum MaterialsBy {
+  CLIENT
+  MASTER
+  SHARED
+}
+
+enum Party {
+  CLIENT
+  MASTER
+}
+
+enum ActorType {
+  CLIENT
+  MASTER
+  ADMIN
+  SYSTEM
+}
+
+enum ExtraItemStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PaymentMethod {
+  ONLINE
+  CASH
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum MessageKind {
+  TEXT
+  PHOTO
+  TERMS_CHANGED // system message listing what changed in the agreement draft
+  SYSTEM
+}
+
+// ───────────── accounts & auth ─────────────
+
+/// One account can be both CLIENT and MASTER (MasterProfile present).
+model User {
+  id        String   @id @default(cuid())
+  phone     String   @unique // E.164, e.g. +37491234567
+  name      String?
+  locale    Locale   @default(hy)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  masterProfile MasterProfile?
+  jobs          Job[]          @relation("ClientJobs")
+  sessions      Session[]
+  reviewsGiven  Review[]       @relation("ReviewClient")
+}
+
+/// SMS login codes. Only a hash is stored; codes expire and allow limited attempts.
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ───────────── masters ─────────────
+
+model MasterProfile {
+  id              String     @id @default(cuid())
+  userId          String     @unique
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName     String
+  photoUrl        String?
+  bio             String?
+  yearsExperience Int
+  categories      Category[]
+  /// Location codes from src/domain/types.ts LOCATIONS (Yerevan districts + cities).
+  districts       String[]
+  verified        Boolean    @default(false)
+  verifiedAt      DateTime?
+  ratingSum       Int        @default(0)
+  ratingCount     Int        @default(0)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  portfolio     PortfolioPhoto[]
+  bids          Bid[]
+  jobs          Job[]            @relation("MasterJobs")
+  reviews       Review[]
+  subscription  Subscription?
+  leadPurchases LeadPurchase[]
+
+  @@index([verified])
+}
+
+model PortfolioPhoto {
+  id        String        @id @default(cuid())
+  masterId  String
+  master    MasterProfile @relation(fields: [masterId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String?
+  position  Int           @default(0)
+  createdAt DateTime      @default(now())
+
+  @@index([masterId])
+}
+
+// ───────────── jobs ─────────────
+
+model Job {
+  id           String    @id @default(cuid())
+  clientId     String
+  client       User      @relation("ClientJobs", fields: [clientId], references: [id])
+  category     Category
+  areaType     AreaType
+  sizeText     String? // free text, e.g. "about 6 m2"
+  timing       Timing
+  preferredDate DateTime? @db.Date
+  description  String
+  location     String // code from LOCATIONS
+  // Optional details the client may add later; never required when posting.
+  brandNotes    String?
+  quantityNotes String?
+  materialNotes String?
+
+  state            JobState  @default(OPEN)
+  masterId         String?
+  master           MasterProfile? @relation("MasterJobs", fields: [masterId], references: [id])
+  hidden           Boolean   @default(false) // admin: spam
+  flaggedForReview Boolean   @default(false)
+  issueText        String?
+  issueAt          DateTime?
+  frozenTotal      Int? // set once when the client confirms the work; never changes after
+  finishedAt       DateTime?
+  confirmedAt      DateTime?
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  photos   JobPhoto[]
+  bids     Bid[]
+  draft    AgreementDraft?
+  snapshot AgreementSnapshot?
+  extras   ExtraItem[]
+  addenda  Addendum[]
+  messages ChatMessage[]
+  events   JobEvent[]
+  payments Payment[]
+  review   Review?
+  leadPurchases LeadPurchase[]
+
+  @@index([state, category, location])
+  @@index([clientId])
+  @@index([masterId])
+}
+
+model JobPhoto {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  url       String
+  position  Int
+  createdAt DateTime @default(now())
+
+  @@index([jobId])
+}
+
+/// One bid per master per job, editable until the client picks.
+model Bid {
+  id        String        @id @default(cuid())
+  jobId     String
+  job       Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  masterId  String
+  master    MasterProfile @relation(fields: [masterId], references: [id])
+  priceMin  Int
+  priceMax  Int
+  days      Int
+  note      String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@unique([jobId, masterId])
+}
+
+// ───────────── agreement ─────────────
+
+/// Mutable only while Job.state = PENDING_AGREEMENT (DB trigger). Every edit bumps `version`
+/// and clears both signatures.
+model AgreementDraft {
+  jobId                 String      @id
+  job                   Job         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  price                 Int
+  days                  Int
+  startDate             DateTime    @db.Date
+  scope                 String
+  materialsBy           MaterialsBy
+  materialsNote         String      @default("")
+  version               Int         @default(1)
+  clientApprovedVersion Int?
+  clientApprovedAt      DateTime?
+  masterApprovedVersion Int?
+  masterApprovedAt      DateTime?
+  lastEditedBy          Party?
+  lastChanges           Json? // [{field, from, to}] for the "what changed" highlight
+  updatedAt             DateTime    @updatedAt
+}
+
+/// The signed agreement. Insert-only: UPDATE and DELETE are blocked by a trigger.
+model AgreementSnapshot {
+  id               String      @id @default(cuid())
+  jobId            String      @unique
+  job              Job         @relation(fields: [jobId], references: [id])
+  version          Int
+  price            Int
+  days             Int
+  startDate        DateTime    @db.Date
+  scope            String
+  materialsBy      MaterialsBy
+  materialsNote    String
+  clientId         String
+  masterId         String
+  clientApprovedAt DateTime
+  masterApprovedAt DateTime
+  createdAt        DateTime    @default(now())
+}
+
+/// Extra work after signing. Editable only while PENDING; APPROVED/REJECTED rows are frozen (trigger).
+model ExtraItem {
+  id               String          @id @default(cuid())
+  jobId            String
+  job              Job             @relation(fields: [jobId], references: [id])
+  proposedBy       Party
+  description      String
+  price            Int
+  status           ExtraItemStatus @default(PENDING)
+  clientApprovedAt DateTime?
+  masterApprovedAt DateTime?
+  rejectedBy       Party?
+  decidedAt        DateTime?
+  createdAt        DateTime        @default(now())
+
+  @@index([jobId, status])
+}
+
+/// Append-only notes and photos after signing (trigger blocks UPDATE/DELETE).
+model Addendum {
+  id         String    @id @default(cuid())
+  jobId      String
+  job        Job       @relation(fields: [jobId], references: [id])
+  authorType ActorType
+  authorId   String?
+  text       String?
+  photoUrl   String?
+  createdAt  DateTime  @default(now())
+
+  @@index([jobId])
+}
+
+// ───────────── chat, audit ─────────────
+
+/// Append-only (trigger).
+model ChatMessage {
+  id         String      @id @default(cuid())
+  jobId      String
+  job        Job         @relation(fields: [jobId], references: [id])
+  senderType ActorType
+  senderId   String?
+  /// The master this conversation is with. If the client backs out and picks someone else,
+  /// the new master doesn't see the earlier conversation.
+  threadMasterId String?
+  kind       MessageKind @default(TEXT)
+  text       String?
+  photoUrl   String?
+  payload    Json? // TERMS_CHANGED: {version, changes:[{field, from, to}]}
+  createdAt  DateTime    @default(now())
+
+  @@index([jobId, threadMasterId, createdAt])
+}
+
+/// Append-only audit log written by every state transition and important action (trigger).
+model JobEvent {
+  id        String    @id @default(cuid())
+  jobId     String
+  job       Job       @relation(fields: [jobId], references: [id])
+  actorType ActorType
+  actorId   String?
+  action    String
+  fromState JobState?
+  toState   JobState?
+  data      Json?
+  createdAt DateTime  @default(now())
+
+  @@index([jobId, createdAt])
+}
+
+// ───────────── payment & reviews ─────────────
+
+/// SUCCEEDED payments are frozen; no payment can be deleted (trigger).
+model Payment {
+  id                String        @id @default(cuid())
+  jobId             String
+  job               Job           @relation(fields: [jobId], references: [id])
+  method            PaymentMethod
+  amount            Int
+  status            PaymentStatus @default(PENDING)
+  provider          String?
+  providerRef       String?
+  clientMarkedAt    DateTime?
+  masterConfirmedAt DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([jobId])
+}
+
+/// One review per completed job. Insert-only (trigger).
+model Review {
+  id        String        @id @default(cuid())
+  jobId     String        @unique
+  job       Job           @relation(fields: [jobId], references: [id])
+  masterId  String
+  master    MasterProfile @relation(fields: [masterId], references: [id])
+  clientId  String
+  client    User          @relation("ReviewClient", fields: [clientId], references: [id])
+  stars     Int
+  text      String?
+  createdAt DateTime      @default(now())
+
+  @@index([masterId])
+}
+
+// ───────────── monetization (modelled now, used later) ─────────────
+
+model Subscription {
+  id               String        @id @default(cuid())
+  masterId         String        @unique
+  master           MasterProfile @relation(fields: [masterId], references: [id])
+  plan             String
+  status           String
+  currentPeriodEnd DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model LeadPurchase {
+  id        String        @id @default(cuid())
+  masterId  String
+  master    MasterProfile @relation(fields: [masterId], references: [id])
+  jobId     String
+  job       Job           @relation(fields: [jobId], references: [id])
+  amount    Int
+  createdAt DateTime      @default(now())
+
+  @@unique([masterId, jobId])
+}
