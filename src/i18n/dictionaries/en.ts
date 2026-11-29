@@ -128,7 +128,7 @@ export const en = {
   "auth.code": "Code from SMS",
   "auth.verify": "Log in",
   "auth.codeSent": "We sent a 6-digit code to {phone}",
-  "auth.devCode": "Development mode: your code is {code}",
+  "auth.devCode": "Test mode (no SMS yet): your code is {code}",
   "auth.changePhone": "Change number",
   "auth.resend": "Send again",
   "auth.logout": "Log out",

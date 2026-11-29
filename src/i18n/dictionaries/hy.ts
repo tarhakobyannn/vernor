@@ -127,7 +127,7 @@ export const hy: Dictionary = {
   "auth.code": "SMS-ով ստացված կոդը",
   "auth.verify": "Մուտք գործել",
   "auth.codeSent": "6-նիշանոց կոդն ուղարկվել է {phone} համարին",
-  "auth.devCode": "Մշակման ռեժիմ․ ձեր կոդը՝ {code}",
+  "auth.devCode": "Փորձնական ռեժիմ (SMS դեռ չկա)․ ձեր կոդը՝ {code}",
   "auth.changePhone": "Փոխել համարը",
   "auth.resend": "Ուղարկել կրկին",
   "auth.logout": "Դուրս գալ",

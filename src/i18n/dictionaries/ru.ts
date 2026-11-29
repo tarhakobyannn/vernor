@@ -127,7 +127,7 @@ export const ru: Dictionary = {
   "auth.code": "Код из SMS",
   "auth.verify": "Войти",
   "auth.codeSent": "Мы отправили 6-значный код на {phone}",
-  "auth.devCode": "Режим разработки: ваш код {code}",
+  "auth.devCode": "Тестовый режим (SMS пока нет): ваш код {code}",
   "auth.changePhone": "Изменить номер",
   "auth.resend": "Отправить снова",
   "auth.logout": "Выйти",

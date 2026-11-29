@@ -27,9 +27,11 @@ export async function requestCode(rawPhone: string, locale: Locale): Promise<{ p
   const phone = normalizeArmenianPhone(rawPhone);
   if (!phone) throw new DomainError("VALIDATION", { field: "phone" });
 
-  // In production a code must really reach the phone; without a real SMS provider, login is closed.
+  // In production a code must really reach the phone. Without a real SMS provider, login is closed,
+  // unless DEMO_SHOW_CODES=1 (test mode: the code is shown on screen instead of sent).
   const sms = getSmsSender();
-  if (!sms.real && process.env.NODE_ENV === "production") throw new DomainError("SMS_UNAVAILABLE");
+  const showOnScreen = !sms.real && (process.env.NODE_ENV !== "production" || process.env.DEMO_SHOW_CODES === "1");
+  if (!sms.real && !showOnScreen) throw new DomainError("SMS_UNAVAILABLE");
 
   const recent = await prisma.otpCode.count({
     where: { phone, createdAt: { gt: new Date(Date.now() - 10 * 60_000) } },
@@ -41,8 +43,8 @@ export async function requestCode(rawPhone: string, locale: Locale): Promise<{ p
     data: { phone, codeHash: hmac(`${phone}:${code}`), expiresAt: new Date(Date.now() + OTP_TTL_MS) },
   });
   await sms.send(phone, SMS_TEXT[locale](code));
-  // Development only: with the console sender there is no real SMS, so show the code in the UI.
-  const devCode = !sms.real && process.env.NODE_ENV !== "production" ? code : undefined;
+  // No real SMS (development or test mode): show the code in the UI.
+  const devCode = showOnScreen ? code : undefined;
   return { phone, devCode };
 }
 
